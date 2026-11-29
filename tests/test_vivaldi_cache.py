@@ -31,8 +31,8 @@ from conftest import (
     simple_cache_key,
 )
 
-FIXTURE_READABLE_ENTRIES = 17      # записей с читаемым заголовком и URL в ключе
-FIXTURE_MODULE_ENTRIES = 15        # то, что реально выдаёт модуль (см. D5)
+FIXTURE_READABLE_ENTRIES = 17      # записей с читаемым заголовком и адресом в ключе
+FIXTURE_MODULE_ENTRIES = 17        # D5 исправлена: модуль отдаёт их все
 FIXTURE_ALL_FILES = 21
 
 
@@ -203,37 +203,25 @@ def test_cache_full_dump_smoke(runner):
     assert with_url / max(len(rows), 1) >= 0.5, f"URL распознан лишь в {with_url} записях"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D5 (ПВ-6): URL ищется только в первом токене ключа, "
-           "записи с ключом chrome-extension:// теряются",
-)
-def test_cache_keeps_extension_scheme_entries(runner, tmp_path):
+def test_cache_keeps_extension_scheme_entries(cache_rows, cache_parsed_entries):
     """
-    D5 (ПВ-6): модуль берёт URL только из первого токена ключа.
-    Записи вида "1/0/_dk_chrome-extension://<id> https://..." теряются,
-    хотя адрес ресурса в ключе есть. На выборке из 2500 реальных записей
-    это 0,2% кэша.
+    D5 исправлена: адрес ищется по всему ключу, а не только в первом токене.
+    Записи вида "1/0/_dk_chrome-extension://<id> https://resource/..." больше
+    не теряются.
     """
-    storage = tmp_path / "ext"
-    shutil.copytree(CACHE_FIXTURE_DATA.parents[3], storage / "cache")
+    parsed, _ = cache_parsed_entries
+    names = {row["FileName"] for row in cache_rows}
+    assert "0e7a2192c5d1537c_0" in names
+    assert "6fc63c07c9ba88ea_0" in names
+    assert len(names) == len(parsed) == FIXTURE_READABLE_ENTRIES, (
+        "модуль отдаёт не все читаемые записи"
+    )
 
-    _, db_path = runner.run("VivaldiCache", storage)
-    names = {row["FileName"] for row in db_select(db_path, "select FileName from Data")}
-    assert "0e7a2192c5d1537c_0" in names, "запись с ключом chrome-extension:// потеряна"
-    assert "6fc63c07c9ba88ea_0" in names, "запись с ключом chrome-extension:// потеряна"
 
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="C1 (ПВ-6): VivaldiCache пишет TimestampCreate_UTC в FILETIME, "
-           "остальные модули после правки — в микросекундах Chromium",
-)
 def test_cache_timestamp_unit_matches_other_modules(tmp_path_factory):
     """
-    C1 (остаток, ПВ-6): после правки History/Bookmarks/Downloads/Cookies
-    метки хранятся в микросекундах Chromium, а VivaldiCache по-прежнему
-    пишет FILETIME (значение в 10 раз больше).
+    C1 исправлена: TimestampCreate_UTC в кэше — микросекунды Chromium,
+    как в History/Downloads/Cookies/Bookmarks.
     """
     from conftest import ModuleRunner
 
@@ -246,4 +234,50 @@ def test_cache_timestamp_unit_matches_other_modules(tmp_path_factory):
     history_row = db_select(history_db, "select Timestamp_UTC from Data order by ID limit 1")[0]
 
     ratio = cache_row["TimestampCreate_UTC"] / history_row["Timestamp_UTC"]
-    assert 0.9 < ratio < 1.1, f"VivaldiCache даёт FILETIME, остальные — микросекунды (ratio={ratio})"
+    assert 0.9 < ratio < 1.1, f"единицы меток расходятся (ratio={ratio})"
+
+
+def test_cache_content_respects_size_limit(tmp_path):
+    """
+    Z3 исправлена: тело записи кладётся в БД только если файл не больше порога.
+    Проверяем на фикстуре с малым MAX_CONTENT_SIZE: крупные записи остаются
+    без Content, но метаданные (Size, URL) сохраняются.
+    """
+    from conftest import ModuleRunner
+
+    storage = tmp_path / "limit"
+    shutil.copytree(CACHE_FIXTURE_DATA.parents[3], storage / "cache")
+
+    runner = ModuleRunner(tmp_path / "limit_case")
+    result, db_path = runner.run(
+        "VivaldiCache", storage, extra_params={"MAX_CONTENT_SIZE": 1000}
+    )
+    assert result, "модуль не отработал с ограничением размера тела"
+
+    rows = db_select(db_path, "select FileName, Size, Content from Data")
+    limited = [row for row in rows if row["Size"] > 1000]
+    kept = [row for row in rows if row["Size"] <= 1000]
+    assert limited, "в фикстуре нет записей крупнее порога — проверка бессмысленна"
+    for row in limited:
+        assert row["Content"] is None, f"большая запись всё равно содержит тело: {row['FileName']}"
+    for row in kept:
+        assert row["Content"] is not None and len(row["Content"]) == row["Size"], row["FileName"]
+
+
+def test_cache_info_documents_time_source(cache_run):
+    """
+    Z2 закрыта документированием: модуль честно пишет в Info, что дата —
+    файловая метка mtime, а не момент кэширования.
+    """
+    _, _, db_path = cache_run
+    import sqlite3
+
+    connection = sqlite3.connect(str(db_path))
+    try:
+        info = dict(connection.execute("select Key, Value from Info"))
+    finally:
+        connection.close()
+
+    assert "DateTimeCreate_UTC_Source" in info, info.keys()
+    assert "mtime" in str(info["DateTimeCreate_UTC_Source"]).lower(), info
+    assert info.get("TimestampCreate_UTC_Unit"), info

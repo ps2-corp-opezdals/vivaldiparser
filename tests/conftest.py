@@ -207,7 +207,7 @@ class ModuleRunner:
         self.case_dir.mkdir(parents=True, exist_ok=True)
         self.temp_folder.mkdir(parents=True, exist_ok=True)
 
-    def run(self, module_name, storage, output_name="result.sqlite"):
+    def run(self, module_name, storage, output_name="result.sqlite", extra_params=None):
         """
         Инициализировать интерфейсы каркаса и выполнить Parser.Start().
 
@@ -215,6 +215,8 @@ class ModuleRunner:
             module_name (str): имя модуля из Modules/
             storage (str|Path): значение STORAGE (каталог с уликами)
             output_name (str): базовая часть имени выходной БД
+            extra_params (dict): дополнительные параметры модуля, которые
+                каркас в Solver не передаёт (например MAX_CONTENT_SIZE)
 
         Returns:
             Tuple[dict, Path]: результат модуля и путь к ожидаемой БД
@@ -260,6 +262,8 @@ class ModuleRunner:
             "OUTPUTWRITER": writer,
             "REGISTRYFILEHANDLER": None,
         }
+        if extra_params:
+            parameters.update(extra_params)
 
         result = asyncio.run(module.Parser(parameters).Start())
         return result or {}, db_path
