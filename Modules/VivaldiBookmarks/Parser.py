@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from Common.Chrom import chromium_to_datetime, format_datetime
+from Common.Chrom import chromium_to_datetime, format_datetime
 from Common.Routines import FixedOffset as tzInfo
 
 
@@ -139,6 +140,7 @@ class _VivaldiBookmarksParser:
         return str(node.get('name') or '')
 
     def _ConvertTime(self, chromiumMicroseconds: Any) -> Tuple[str, int, str]:
+    def _ConvertTime(self, chromiumMicroseconds: Any) -> Tuple[str, int, str]:
         """
         Пересчитать Chromium-время (мкс с 1601-01-01 UTC) в поля записи.
 
@@ -146,21 +148,31 @@ class _VivaldiBookmarksParser:
             chromiumMicroseconds (Any): значение date_added/date_modified из JSON
 
         Returns:
-            Tuple[str, int, str]: дата UTC, Chromium-микросекунды, дата локальная.
-            Для отсутствующего или нулевого значения — SAFE_EPOCH (1970-01-01) и 0,
-            как в VivaldiHistory / VivaldiDownloads / VivaldiCookies.
+            Tuple[str, int, str]: дата UTC, Chromium-микросекунды, дата локальная;
+            для отсутствующего или нулевого времени — '', 0, ''
         """
+        if chromiumMicroseconds in (None, '', 0):
+            return '', 0, ''
         try:
-            value = int(chromiumMicroseconds) if chromiumMicroseconds not in (None, '') else 0
-        except (TypeError, ValueError, OverflowError):
-            value = 0
+            value = int(chromiumMicroseconds)
+        except (TypeError, ValueError):
+            return '', 0, ''
+        if value <= 0:
+            return '', 0, ''
 
-        dtUtc = chromium_to_datetime(value)
-        dtLocal = chromium_to_datetime(value, tz=self._currentTzInfo)
+        try:
+            dtUtc = chromium_to_datetime(value)
+            dtLocal = chromium_to_datetime(value, tz=self._currentTzInfo)
+        except (OSError, OverflowError, ValueError):
+            return '', 0, ''
+
+        if dtUtc is None or dtLocal is None:
+            return '', 0, ''
 
         return format_datetime(dtUtc), value, format_datetime(dtLocal)
+        return format_datetime(dtUtc), value, format_datetime(dtLocal)
 
-    async def _WriteNode(self, node: dict, pathParts: List[str], dataSource: str) -> None:
+    async def _WriteNode(self, node: dict, pathParts: List[str], dataSource: str) -> int:
         """
         Записать один узел дерева (закладку или папку) в БД.
 
@@ -168,6 +180,9 @@ class _VivaldiBookmarksParser:
             node (dict): узел дерева из JSON
             pathParts (List[str]): полный путь до узла, включая его имя
             dataSource (str): путь до файла Bookmarks
+
+        Returns:
+            int: количество записанных записей (1)
         """
         nodeType = str(node.get('type') or 'unknown')
 
@@ -191,9 +206,10 @@ class _VivaldiBookmarksParser:
 
         self._recordsCount += 1
         self._CleanRecord()
+        return 1
 
     async def _WalkBranch(self, node: dict, parentParts: List[str],
-                          dataSource: str, nodeLabel: Optional[str] = None) -> None:
+                          dataSource: str, nodeLabel: Optional[str] = None) -> int:
         """
         Обойти ветвь дерева закладок в глубину и записать все её узлы.
 
@@ -205,8 +221,12 @@ class _VivaldiBookmarksParser:
             parentParts (List[str]): путь до родителя
             dataSource (str): путь до файла Bookmarks
             nodeLabel (Optional[str]): подпись корня (для «красивых» имён ветвей)
+
+        Returns:
+            int: количество записанных узлов ветви
         """
         stack: List[Tuple[dict, List[str], Optional[str]]] = [(node, parentParts, nodeLabel)]
+        recordsCount = 0
 
         while stack:
             current, parts, label = stack.pop()
@@ -214,7 +234,7 @@ class _VivaldiBookmarksParser:
                 continue
 
             currentParts = parts + [label if label is not None else self._NodeName(current)]
-            await self._WriteNode(current, currentParts, dataSource)
+            recordsCount += await self._WriteNode(current, currentParts, dataSource)
 
             children = current.get('children')
             if not isinstance(children, list):
@@ -233,11 +253,22 @@ class _VivaldiBookmarksParser:
         """
         self._recordsCount = 0
 
+        return recordsCount
+
+    async def Start(self) -> int:
+        """
+        Точка входа логики: найти Bookmarks, обойти дерево и записать узлы.
+
+        Returns:
+            int: количество записанных узлов (0 при отсутствии/битом файле
+            или пустом дереве закладок)
+        """
         bookmarksPath = self.GetBookmarksPath()
         if bookmarksPath is None:
             message = 'Файл Bookmarks не найден в дампе Vivaldi — модуль пропущен'
             if self._log:
                 self._log.Info('VivaldiBookmarks', message)
+            return 0
             return 0
 
         if self._log:
@@ -246,13 +277,16 @@ class _VivaldiBookmarksParser:
         data = self._LoadBookmarks(bookmarksPath)
         if data is None:
             return 0
+            return 0
 
         roots = data.get('roots')
         if not isinstance(roots, dict):
             if self._log:
                 self._log.Error('VivaldiBookmarks', 'В файле Bookmarks нет объекта roots')
             return 0
+            return 0
 
+        recordsCount = 0
         for branchKey, rootNode in roots.items():
             if not isinstance(rootNode, dict):
                 continue
@@ -263,7 +297,9 @@ class _VivaldiBookmarksParser:
             if label is None:
                 label = TRASH_LABEL if branchKey == TRASH_BRANCH else (self._NodeName(rootNode) or str(branchKey))
 
-            await self._WalkBranch(rootNode, [], bookmarksPath, label)
+            recordsCount += await self._WalkBranch(rootNode, [], bookmarksPath, label)
+
+        return recordsCount
 
         if self._log:
             self._log.Info('VivaldiBookmarks', f'Записано узлов: {self._recordsCount}')
@@ -305,6 +341,8 @@ class Parser:
 
         Returns:
             Dict: {MODULENAME: имя БД} либо {}, если записей нет
+            Dict: {MODULENAME: имя БД} либо {}, если файла нет, он битый
+            или дерево закладок пустое
         """
         outputWriter: Any = self.__parameters.get('OUTPUTWRITER')
         dbConnection: Any = self.__parameters.get('DBCONNECTION')
@@ -313,19 +351,24 @@ class Parser:
         if outputWriter is None or dbConnection is None or not dbConnection.IsConnected():
             return {}
 
+        if self.__bookmarksParser.GetBookmarksPath() is None:
+            if log:
+                log.Info('VivaldiBookmarks', 'Файл Bookmarks не найден — модуль пропущен')
+            return {}
+
         fields: dict = {
-            'Type':                  ('Тип узла',             50,  'string',   'url — закладка, folder — папка'),
-            'PathInTree':            ('Путь в дереве',        500, 'string',   'Полный путь от корня, включая имя узла'),
-            'Name':                  ('Название',             300, 'string',   'Имя закладки или папки'),
-            'URL':                   ('URL',                  500, 'string',   'Адрес закладки (для папок пусто)'),
-            'DateTimeAdded_UTC':     ('Дата добавления UTC',   50,  'datetime', 'date_added в UTC'),
-            'TimestampAdded_UTC':    ('Timestamp добавления', 100,  'integer',  'Chromium-время (мкс с 1601-01-01 UTC)'),
-            'DateTimeAdded_Local':   ('Дата добавления',       50,  'datetime', 'date_added в локальном поясе'),
-            'DateTimeModified_UTC':  ('Дата изменения UTC',    50,  'datetime', 'date_modified в UTC'),
-            'TimestampModified_UTC': ('Timestamp изменения',  100,  'integer',  'Chromium-время (мкс с 1601-01-01 UTC)'),
-            'DateTimeModified_Local':('Дата изменения',        50,  'datetime', 'date_modified в локальном поясе'),
-            'TimeZoneOffset':        ('Смещение пояса',        50,  'integer',  'Смещение локального пояса в минутах'),
-            'DataSource':            ('Источник данных',      250, 'string',   'Путь к файлу Bookmarks'),
+            'Type':                 ('Тип узла',              50,  'string',   'url — закладка, folder — папка'),
+            'PathInTree':           ('Путь в дереве',         500, 'string',   'Полный путь от корня, включая имя узла'),
+            'Name':                 ('Название',              300, 'string',   'Имя закладки или папки'),
+            'URL':                  ('URL',                   500, 'string',   'Адрес закладки (для папок пусто)'),
+            'DateTimeAdded_UTC':    ('Дата добавления UTC',   50,  'datetime', 'date_added в UTC'),
+            'TimestampAdded_UTC':   ('Timestamp добавления',  100, 'integer', 'Chromium-время (мкс с 1601-01-01 UTC)'),
+            'DateTimeAdded_Local':  ('Дата добавления',       50,  'datetime', 'date_added в локальном поясе'),
+            'DateTimeModified_UTC': ('Дата изменения UTC',    50,  'datetime', 'date_modified в UTC'),
+            'TimestampModified_UTC':('Timestamp изменения',  100, 'integer', 'Chromium-время (мкс с 1601-01-01 UTC)'),
+            'DateTimeModified_Local':('Дата изменения',       50,  'datetime', 'date_modified в локальном поясе'),
+            'TimeZoneOffset':       ('Смещение пояса',        50,  'integer',  'Смещение локального пояса в минутах'),
+            'DataSource':           ('Источник данных',       250, 'string',   'Путь к файлу Bookmarks'),
         }
 
         HELP_TEXT: str = self.__parameters.get('MODULENAME') + """:
@@ -347,12 +390,20 @@ class Parser:
         try:
             outputWriter.SetFields(fields, self.__recordFields)
             outputWriter.CreateDatabaseTables()
+        recordsCount = 0
 
+        try:
+            outputWriter.SetFields(fields, self.__recordFields)
+            outputWriter.CreateDatabaseTables()
+
+            recordsCount = await self.__bookmarksParser.Start()
             recordsCount = await self.__bookmarksParser.Start()
 
             outputWriter.RemoveTempTables()
             if recordsCount > 0:
-                await outputWriter.CreateDatabaseIndexes(self.__parameters.get('MODULENAME'))
+                await outputWriter.CreateDatabaseIndexes(
+                    self.__parameters.get('MODULENAME')
+                )
                 outputWriter.SetInfo(infoTableData)
                 outputWriter.WriteMeta()
         except Exception as error:
