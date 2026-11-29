@@ -42,27 +42,23 @@ def test_datetime_epoch():
     )
 
 
-def test_zero_chromium_time_returns_safe_epoch():
+def test_zero_chromium_time_returns_none():
     """
-    Z1 исправлен: нулевое, отсутствующее и нечисловое значение больше
-    не роняет пересчёт — возвращается безопасная эпоха 1970-01-01 UTC.
+    Z1-1 исправлен: нулевое, отсутствующее и нечисловое значение больше
+    не даёт ни падения, ни фантомной даты 1970 года — возвращается None,
+    а format_datetime из него делает пустую строку.
     """
-    safe = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    assert chromium_to_datetime(0) == safe
-    assert chromium_to_datetime(None) == safe
-    assert chromium_to_datetime(-5) == safe
-    assert chromium_to_datetime("не число") == safe
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="Z1-1 (ПВ-1): вместо отсутствующего времени в поля БД попадает "
-           "1970-01-01, в отчёте такая дата выглядит как реальное событие; "
-           "ожидаем пустое значение",
-)
-def test_zero_time_should_be_empty_not_epoch():
-    """Отсутствующее время не должно выглядеть как дата 01.01.1970."""
+    assert chromium_to_datetime(0) is None
+    assert chromium_to_datetime(None) is None
+    assert chromium_to_datetime(-5) is None
+    assert chromium_to_datetime("не число") is None
     assert format_datetime(chromium_to_datetime(0)) == ""
+
+
+def test_zero_time_is_empty_in_database_format():
+    """Пустое значение времени для полей DateTime_* (контракт п.7)."""
+    assert format_datetime(None) == ""
+    assert format_datetime(chromium_to_datetime(0, tz=tzInfo(300, "UTC+5"))) == ""
 
 
 def test_datetime_real_visit_utc():

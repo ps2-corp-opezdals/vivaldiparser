@@ -16,7 +16,7 @@ from conftest import MODULE_NAMES, db_rows, run_framework
 
 EXPECTED_E2E_ROWS = {
     "VivaldiBookmarks": 46,
-    "VivaldiCache": 15,
+    "VivaldiCache": 17,
     "VivaldiCookies": 395,
     "VivaldiDownloads": 6,
     "VivaldiHistory": 537,

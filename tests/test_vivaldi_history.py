@@ -184,13 +184,11 @@ def test_history_survives_zero_visit_time(runner, tmp_path):
     assert rows[1]["Timestamp_UTC"] == FIRST_VISIT_MICROSECONDS
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Z1-1 (ПВ-1/ПВ-2): визит с visit_time = 0 получает DateTime_UTC "
-           "'1970-01-01 00:00:00+00:00' вместо пустой строки",
-)
-def test_history_zero_time_should_be_empty(runner, tmp_path):
-    """Нулевое время визита не должно выглядеть как событие 1 января 1970."""
+def test_history_zero_time_is_empty_not_epoch(runner, tmp_path):
+    """
+    Z1-1 исправлен: визит с visit_time = 0 получает пустой DateTime_UTC,
+    а не '1970-01-01 00:00:00+00:00'.
+    """
     import sqlite3
 
     storage = tmp_path / "zero_time"
@@ -212,3 +210,4 @@ def test_history_zero_time_should_be_empty(runner, tmp_path):
     _, db_path = runner.run("VivaldiHistory", storage)
     row = db_select(db_path, "select * from Data")[0]
     assert row["DateTime_UTC"] == "", row["DateTime_UTC"]
+    assert row["DateTime_Local"] == "", row["DateTime_Local"]

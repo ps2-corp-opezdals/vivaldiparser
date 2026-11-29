@@ -141,14 +141,10 @@ def test_bookmarks_time_matches_json(bookmarks_rows, bookmarks_json):
     ).isoformat().replace("T", " ")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Z1-1 (ПВ-1/ПВ-4): у узла без date_modified в БД попадает "
-           "1970-01-01 вместо пустой строки; VivaldiDownloads и VivaldiCookies "
-           "при нулевом времени пишут пустое значение — надо так же",
-)
 def test_bookmarks_missing_date_modified_is_empty(bookmarks_rows):
-    """Отсутствующее время не должно превращаться в реальную дату."""
+    """
+    Z1-1 исправлен: у узла без date_modified поля пустые, а не 1970 год.
+    """
     row = next(r for r in bookmarks_rows if r["PathInTree"].endswith("Vivaldi Browser"))
     assert row["TimestampAdded_UTC"] > 0
     assert row["DateTimeModified_UTC"] == "", row["DateTimeModified_UTC"]
