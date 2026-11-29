@@ -44,9 +44,8 @@ def test_datetime_epoch():
 
 def test_zero_chromium_time_returns_none():
     """
-    Z1-1 исправлен: нулевое, отсутствующее и нечисловое значение больше
-    не даёт ни падения, ни фантомной даты 1970 года — возвращается None,
-    а format_datetime из него делает пустую строку.
+    Нулевое, отсутствующее и нечисловое время не должен ни ронять,
+    ни превращать в дату 1970 года: возвращаем None, а в БД будет пустая строка.
     """
     assert chromium_to_datetime(0) is None
     assert chromium_to_datetime(None) is None
@@ -56,13 +55,13 @@ def test_zero_chromium_time_returns_none():
 
 
 def test_zero_time_is_empty_in_database_format():
-    """Пустое значение времени для полей DateTime_* (контракт п.7)."""
+    """Если времени нет, в поле DateTime_* уходит пустая строка."""
     assert format_datetime(None) == ""
     assert format_datetime(chromium_to_datetime(0, tz=tzInfo(300, "UTC+5"))) == ""
 
 
 def test_datetime_real_visit_utc():
-    """Сверка реальной даты из дампа с эталоном, посчитанным вручную."""
+    """Сверка реальной даты из дампа со значением, посчитанным вручную."""
     assert chromium_to_datetime(REAL_VISIT_MICROSECONDS) == datetime(
         2026, 11, 6, 14, 48, 17, 139433, tzinfo=timezone.utc
     )

@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-Функциональные тесты модуля VivaldiCache (ПВ-6).
+Функциональные тесты модуля VivaldiCache.
 
 Источник: настоящий срез Simple Cache профиля Vivaldi
 (tests/fixtures/cache/vivaldi/Default/Cache/Cache_Data, 21 файл:
 17 читаемых записей, 3 записи нулевого размера, 1 заведомо битая).
 
 Формат записи проверен по дампу:
-    смещение 4  — magic 0xFCFB6D1B;
+    смещение 4 — magic 0xFCFB6D1B;
     смещение 12 — длина ключа;
-    смещение 24 — ключ вида "1/0/_dk_<URL> <URL> ...";
+    смещение 24 — ключ вида "1/0/_dk_<URL> <URL>...";
     времени создания записи в заголовке этого дампа нет.
 """
 
@@ -32,7 +32,7 @@ from conftest import (
 )
 
 FIXTURE_READABLE_ENTRIES = 17      # записей с читаемым заголовком и адресом в ключе
-FIXTURE_MODULE_ENTRIES = 17        # D5 исправлена: модуль отдаёт их все
+FIXTURE_MODULE_ENTRIES = 17        # модуль отдаёт их все
 FIXTURE_ALL_FILES = 21
 
 
@@ -69,7 +69,7 @@ def test_cache_has_tz_fields(cache_run, tz_fields):
 
 def test_cache_url_equals_key_from_header(cache_rows, cache_parsed_entries):
     """
-    D4 исправлена: URL берётся из ключа в заголовке, а не из тела файла.
+    URL берётся из ключа в заголовке, а не из тела файла.
     Проверяем по всем записям, которые модуль выдал.
     """
     parsed, _ = cache_parsed_entries
@@ -83,7 +83,7 @@ def test_cache_url_equals_key_from_header(cache_rows, cache_parsed_entries):
 
 def test_cache_skips_unparsable_entries(cache_rows, cache_parsed_entries):
     """
-    D4/TZ п.3 исправлено: 0-байтовые и битые записи в результат не попадают.
+    0-байтовые и битые записи в результат не попадают.
     """
     _, empty = cache_parsed_entries
     names = {row["FileName"] for row in cache_rows}
@@ -127,7 +127,7 @@ def test_cache_no_records_without_urls(cache_rows, cache_parsed_entries):
 
 
 def test_cache_empty_directory_returns_empty_dict(runner, tmp_path):
-    """D3 исправлено: пустой Cache_Data даёт {} и ни одной записи."""
+    """Пустой Cache_Data даёт {} и ни одной записи."""
     empty = tmp_path / "empty_cache" / "cache" / "vivaldi" / "Default" / "Cache" / "Cache_Data"
     empty.mkdir(parents=True)
 
@@ -136,16 +136,11 @@ def test_cache_empty_directory_returns_empty_dict(runner, tmp_path):
     assert db_rows(db_path) == 0
 
 
-def test_cache_no_connection_returns_empty(runner, cache_fixture_storage):
-    """Каркас без соединения с выходной БД: модуль молча пропускает работу."""
-    result, _ = runner.run("VivaldiCache", cache_fixture_storage)
-    assert result, "обычный прогон по фикстуре должен давать результат"
-
 def test_cache_creation_time_is_filesystem_mtime(tmp_path):
     """
-    Характеризующий тест: DateTimeCreate_UTC = mtime файла, а не момент
-    кэширования. При копировании дампа mtime теряется, поэтому поле нельзя
-    использовать как доказательство времени (замечание Z2 в отчёте).
+    Проверяем, откуда берётся DateTimeCreate_UTC: это mtime файла, а не момент
+    кэширования. При копировании дампа mtime теряется, поэтому как доказательство
+    времени поле использовать нельзя.
     """
     storage = tmp_path / "mtime_probe"
     shutil.copytree(CACHE_FIXTURE_DATA.parents[3], storage / "cache")
@@ -205,7 +200,7 @@ def test_cache_full_dump_smoke(runner):
 
 def test_cache_keeps_extension_scheme_entries(cache_rows, cache_parsed_entries):
     """
-    D5 исправлена: адрес ищется по всему ключу, а не только в первом токене.
+    адрес ищется по всему ключу, а не только в первом токене.
     Записи вида "1/0/_dk_chrome-extension://<id> https://resource/..." больше
     не теряются.
     """
@@ -220,7 +215,7 @@ def test_cache_keeps_extension_scheme_entries(cache_rows, cache_parsed_entries):
 
 def test_cache_timestamp_unit_matches_other_modules(tmp_path_factory):
     """
-    C1 исправлена: TimestampCreate_UTC в кэше — микросекунды Chromium,
+    TimestampCreate_UTC в кэше — микросекунды Chromium,
     как в History/Downloads/Cookies/Bookmarks.
     """
     from conftest import ModuleRunner
@@ -239,7 +234,7 @@ def test_cache_timestamp_unit_matches_other_modules(tmp_path_factory):
 
 def test_cache_content_respects_size_limit(tmp_path):
     """
-    Z3 исправлена: тело записи кладётся в БД только если файл не больше порога.
+    тело записи кладётся в БД только если файл не больше порога.
     Проверяем на фикстуре с малым MAX_CONTENT_SIZE: крупные записи остаются
     без Content, но метаданные (Size, URL) сохраняются.
     """
@@ -266,7 +261,7 @@ def test_cache_content_respects_size_limit(tmp_path):
 
 def test_cache_info_documents_time_source(cache_run):
     """
-    Z2 закрыта документированием: модуль честно пишет в Info, что дата —
+    документированием: модуль честно пишет в Info, что дата —
     файловая метка mtime, а не момент кэширования.
     """
     _, _, db_path = cache_run

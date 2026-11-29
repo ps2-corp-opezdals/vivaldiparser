@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Функциональные тесты модуля VivaldiHistory (ПВ-2).
+Функциональные тесты модуля VivaldiHistory.
 
 Проверяются критерии приёмки ТЗ: есть записи, время пересчитано верно,
 поля соответствуют контракту, при отсутствии файла модуль не падает.
@@ -77,7 +77,7 @@ def test_history_first_record_matches_dump(history_rows):
     assert row["URL"] == FIRST_URL
     assert row["Title"] == FIRST_TITLE
     assert row["DateTime_UTC"] == FIRST_VISIT_UTC
-    # после правки C1 метка хранится в микросекундах Chromium, как в других модулях
+    # метка хранится в микросекундах Chromium, как в других модулях
     assert row["Timestamp_UTC"] == FIRST_VISIT_MICROSECONDS
     assert row["TransitionName"] == TRANSITION_BASE_NAMES[row["Transition"] & 0xFF]
 
@@ -139,7 +139,7 @@ def test_history_deduplication_between_urls_and_visits(history_run, history_rows
 
 def test_history_uses_machine_timezone(history_rows):
     """
-    B6 исправлен: DateTime_Local и TimeZoneOffset берутся с машины,
+    DateTime_Local и TimeZoneOffset берутся с машины,
     как в VivaldiBookmarks, а не зашиты как +05:00.
     """
     machine_offset = int(datetime.now().astimezone().utcoffset().total_seconds() // 60)
@@ -152,7 +152,7 @@ def test_history_uses_machine_timezone(history_rows):
 
 def test_history_survives_zero_visit_time(runner, tmp_path):
     """
-    Z1 исправлен: запись с visit_time = 0 не роняет модуль и весь прогон.
+    запись с visit_time = 0 не роняет модуль и весь прогон.
     Отдельно проверяется, что файл с такими данными обрабатывается до конца.
     """
     import sqlite3
@@ -186,7 +186,7 @@ def test_history_survives_zero_visit_time(runner, tmp_path):
 
 def test_history_zero_time_is_empty_not_epoch(runner, tmp_path):
     """
-    Z1-1 исправлен: визит с visit_time = 0 получает пустой DateTime_UTC,
+    визит с visit_time = 0 получает пустой DateTime_UTC,
     а не '1970-01-01 00:00:00+00:00'.
     """
     import sqlite3

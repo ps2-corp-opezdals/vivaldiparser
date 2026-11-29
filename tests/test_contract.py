@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Код-ревью контракта ТЗ (п.1-11 "Общих правил") средствами pytest.
+Проверяем, что модули сделаны по правилам из ТЗ (раздел "Общие правила").
 
-Статические проверки исходников Modules/Vivaldi*: структура класса,
-docstring'и, отсутствие пути разработчика, единый пересчёт времени,
-независимость модулей друг от друга и от каркаса.
+Это проверки кода Modules/Vivaldi* без запуска: структура класса, комментарии,
+пути, пересчёт времени, независимость модулей друг от друга и от каркаса.
 """
 
 import ast
@@ -104,7 +103,7 @@ def test_module_uses_shared_time_converter(module_name):
 
 def test_no_manual_filetime_math():
     """
-    C2 исправлен (574ed3e): пересчёт микросекунд Chromium в FILETIME
+    (574ed3e): пересчёт микросекунд Chromium в FILETIME
     больше не дублируется в модулях, используется общий chromium_to_filetime.
     """
     offenders = {}
@@ -214,15 +213,11 @@ def test_framework_files_untouched_by_modules():
 
 @pytest.mark.xfail(
     strict=True,
-    reason="B5 (лидер): примеры Modules/DrWebAlerts, CompatibilityAssistant, "
-           "MuiCache удалены коммитом d2bbf67, а замена для п.11 ТЗ "
-           "(стартовая точка модуля) нигде не зафиксирована",
+    reason="модули-примеры удалили, README и QUESTIONS нет — ждём правку лида",
 )
 def test_examples_or_replacement_documented():
-    """ТЗ считает стартовой точкой Modules/DrWebAlerts/Parser.py (п.11)."""
+    """В ТЗ стартовый пример — Modules/DrWebAlerts/Parser.py, а его нет."""
     has_example = (REPO_ROOT / "Modules" / "DrWebAlerts" / "Parser.py").is_file()
     readme = REPO_ROOT / "README.md"
     documented = readme.is_file() and "DrWebAlerts" in readme.read_text(encoding="utf-8")
-    assert has_example or documented, (
-        "пример DrWebAlerts удалён, замена не описана — нарушен п.11 ТЗ"
-    )
+    assert has_example or documented, "нет ни примера, ни описания замены"

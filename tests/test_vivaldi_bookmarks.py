@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Функциональные тесты модуля VivaldiBookmarks (ПВ-4).
+Функциональные тесты модуля VivaldiBookmarks.
 
 Проверяются критерии ТЗ: все закладки и папки на месте, пути в дереве
 корректны, рекурсия работает на любой глубине, время пересчитано верно.
@@ -134,7 +134,7 @@ def test_bookmarks_time_matches_json(bookmarks_rows, bookmarks_json):
 
     assert wanted is not None
     row = next(r for r in bookmarks_rows if r["PathInTree"].endswith("Vivaldi Browser"))
-    # C1: метки во всех модулях теперь в микросекундах Chromium
+    #: метки во всех модулях теперь в микросекундах Chromium
     assert row["TimestampAdded_UTC"] == int(wanted["date_added"])
     assert row["DateTimeAdded_UTC"] == chromium_to_utc(
         int(wanted["date_added"])
@@ -143,7 +143,7 @@ def test_bookmarks_time_matches_json(bookmarks_rows, bookmarks_json):
 
 def test_bookmarks_missing_date_modified_is_empty(bookmarks_rows):
     """
-    Z1-1 исправлен: у узла без date_modified поля пустые, а не 1970 год.
+    у узла без date_modified поля пустые, а не 1970 год.
     """
     row = next(r for r in bookmarks_rows if r["PathInTree"].endswith("Vivaldi Browser"))
     assert row["TimestampAdded_UTC"] > 0
@@ -203,7 +203,7 @@ def test_bookmarks_invalid_json_skipped(runner, tmp_path):
 
 
 def test_bookmarks_empty_tree_returns_empty_dict(runner, tmp_path):
-    """D2 исправлен: при пустом дереве модуль тихо возвращает {}."""
+    """При пустом дереве закладок модуль тихо возвращает {}."""
     profile = tmp_path / "bad2" / "config" / "vivaldi" / "Default"
     profile.mkdir(parents=True)
     (profile / "Bookmarks").write_text(

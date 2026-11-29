@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Функциональные тесты модуля VivaldiDownloads (ПВ-3).
+Функциональные тесты модуля VivaldiDownloads.
 
 Источник: таблицы downloads и downloads_url_chains базы History.
 Проверяются критерии ТЗ: каждая реальная загрузка отражена, время начало/
@@ -143,7 +143,7 @@ def test_downloads_guid_unique(downloads_rows):
 
 def test_downloads_timestamp_unit_matches_history(downloads_rows, tmp_path_factory):
     """
-    C1 исправлен: одноимённые метки во всех модулях хранятся в микросекундах
+    одноимённые метки во всех модулях хранятся в микросекундах
     Chromium, а не в FILETIME.
     """
     from conftest import ModuleRunner
